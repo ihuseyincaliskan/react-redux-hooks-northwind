@@ -1,0 +1,263 @@
+***** debugger;
+Anahtar kelimesi javscript function'ları arasında debug etmeyi sağlar.
+Tarayıcı debugger'ın olduğu yerde durur.
+
+
+## REDUX ##
+Redux react component'leri arasındaki veri aktarımını kolaylaştırır.
+Şöyle ki component'ler arasında veri aktarımı için state kullanılır.
+Satete'yi alt component'lere aktarabilmek için component driling yapılır yani bir alt component'e props olarak verilen state bir alt component'e daha verilebilmesi için tekrar props ile aktarılması gerekmektedir. Bunu yapabilmek için state'in App ana component'te tanımlanmış olması gerekmektedir. 
+Zincirlime olarak düşünülebilir adım adım her component'e props olarak tanımlanmak zorunda kalınıyor.
+REDUX tam olarak bu sorunu ortadan kaldırmakta. Component'ler arasında aktarılması gereken state'i bir store'da depoda tutarak istenilen component'e verilmesini sağlıyor.
+
+
+## ACTIONS ##
+Actions klasörü altında actionTypes adında dosya tanımlanır ve burada actions isimleri tutulur. Böylelikle herhangi bir isim değişikliği olması halinde merkezi yerden değiştirilmesi yeterli olacaktır.
+categoryActions dosyası altında ise category'e ait functions'lar tanımlanır ve bu functions'ların type ile payload değeri verilir.
+type actionTypes içerisinden alınır, payload ise function'un aktarması gereken state değeridir.
+
+actionTypes:
+    export const CHANGE_CATEGORY = 'CHANGE_CATEGORY';
+
+categoryActions:
+    import * as actionTypes from './actionTypes';
+
+    export function changeCategory(category) {
+        return {
+            type: actionTypes.CHANGE_CATEGORY,
+            payload: category,
+        };
+    }
+
+
+## REDUCERS ##
+Gelen action'a göre switch ile action içerisindeki payload'da bulunan state'yi gönderir.
+Reducer tanımlanırken iki tane parametre alır state ve action değeri. State default olarak bir değer alır ve action içerisindeki type'ine göre bu state değişir.
+Kolay yönetim olması için state'in default değerini initialState.js dosyası içerisinden aldık. 
+** Reducer o anki state'i dönderir.
+
+initialState:
+    export default {
+        currentCategory: { categoryName: 'Beverages' },
+    };
+
+changeCategoryReducer:
+    import * as actionTypes from '../actions/actionTypes';
+    import initialState from './initialState';
+
+    export default function changeCategoryReducer(
+        state = initialState.currentCategory, action
+    ) {
+        switch (action.type) {
+            case actionTypes.CHANGE_CATEGORY:
+            return action.payload;
+
+            default:
+            return state;
+        }
+    }
+
+
+## COMBINE REDUCERS ##
+Tanımlanan tüm reducer'lerı bir store olarak gösterir yani tüm reducer'ları bir araya getirir.
+reducers klasörü içerisine index.js adında dosya oluşturulur ve aşağıdaki kodlar ile combine edilir.
+
+index:
+    import { combineReducers } from 'redux';
+    import changeCategoryReducer from './changeCategoryReducer';
+
+    const rootReducer = combineReducers({
+        changeCategoryReducer,
+    });
+
+    export default rootReducer;
+
+
+## CONFIGURE STORE ##
+Tanımlanan combine reducer'larin tutulmasını sağlar. Depo, mağaza olarak düşünülebilir.
+İstekler bu store üzerinden karşılanır.
+
+configureStore:
+    import { createStore } from 'redux';
+    import rootReducer from './index';
+
+    export default function configureStore() {
+        return createStore(rootReducer);
+    }
+
+
+## INDEX ##
+Store'lerin projede kullanılabilmesi için App component içerisine props olarak tanımlanır. 
+Props olarak tanımlamabilmesi için Provider kullanılmaktadır.
+
+index:
+    import { Provider } from 'react-redux';
+    import configureStore from './redux/reducers/configureStore';
+
+    const store = configureStore();
+
+    <Provider store={store}>
+      <App />
+    </Provider>
+
+
+## CONNECT ##
+Store işlemleri de bittiğine göre artık yapılması gereken component'lerin store'a bağlantısının sağlanması.
+mapStateToProps function'u ile state'leri props olarak bağlanmasını sağlar. 
+
+CategoryList:
+    import React, { Component } from 'react';
+    import { connect } from 'react-redux';
+
+    class CategoryList extends Component {
+    render() {
+        return (
+            <div>
+                <h1>Categories</h1>
+                <h5>Seçili kategori: {this.props.currentCategory.categoryName}</h5>
+            </div>
+        );
+    }
+    }
+
+    function mapStateToProps(state) {
+        return {
+            currentCategory: state.changeCategoryReducer,
+        };
+    }
+
+    export default connect(mapStateToProps)(CategoryList);
+
+** Burada ekrana Beverages yazacaktır çünkü ilk etapta props içerisindeki currentCategory'de herhangi bir action(get,post,delete vs.) olmadığı için switch'te state'in ilk hailini yani initialState'teki halini gösterecektir.
+
+
+
+## REDUX THUNK ##
+Tanımlanan action function'ları çağırabilmek için ihtiyacımız olan kütüphanedir. Burada dispatch anahtar kelimesi çok önemlidir.
+    npm install redux-thunk
+
+configureStore:
+    import { applyMiddleware, createStore } from 'redux';
+    import rootReducer from './index';
+    import { thunk } from 'redux-thunk';
+
+    export default function configureStore() {
+      return createStore(rootReducer, applyMiddleware(thunk));
+    }
+
+thunk middleware olarak araya girerek async action'lar için kullanılır.
+
+categoryActions:
+    export function getCategoriesSuccess(categories) {
+        return {
+            type: actionTypes.GET_CATEGORIES_SUCCESS,
+            payload: categories,
+        };
+    }
+
+    export function getCategories() {
+        return function (dispatch) {
+            let url = 'http://localhost:3000/categories';
+
+            return fetch(url)
+            .then((response) => response.json())
+            .then((result) => dispatch(getCategoriesSuccess(result)));
+        };
+    }
+
+
+api üzerinden categories'i aldık. dispatch'a parametre olarak verebilmek için getCategoriesSuccess function'u tanımlandı ve içerisinde istenilen action gönderildi.
+Böylelikle action function'u çalıştırmış bulunuyoruz.
+
+initialState:
+    export default {
+      currentCategory: { categoryName: 'Beverages' },
+      categories: [],
+    };
+
+categoryListReducer:
+    import * as actionTypes from '../actions/actionTypes';
+    import initialState from './initialState';
+
+    export default function categoryListReducer(
+        state = initialState.categories,
+        action
+    ) {
+        switch (action.type) {
+            case actionTypes.GET_CATEGORIES_SUCCESS:
+            return action.payload;
+
+            default:
+            return state;
+        }
+    }
+
+index:
+    import { combineReducers } from 'redux';
+    import changeCategoryReducer from './changeCategoryReducer';
+    import categoryListReducer from './categoryListReducer';
+
+    const rootReducer = combineReducers({
+      changeCategoryReducer,
+      categoryListReducer,
+    });
+
+    export default rootReducer;
+
+Yeni bir reducer eklendi ve bu store bağlandı.
+
+
+## ROUTING ##
+Url'e göre component'leri göstermek için kullanılır.
+Link vermek gidi düşünülebilir.
+    npm install react-router-dom
+
+index:
+    import { BrowserRouter } from 'react-router-dom';
+
+    <React.StrictMode>
+    <BrowserRouter>
+      <Provider store={store}>
+        <App />
+      </Provider>
+    </BrowserRouter>
+  </React.StrictMode>
+
+
+## REACT HOOKS ##
+Component'lerin yönetimini kullanımını kolaylaştırmayı sağlar.
+Buna ek olarak live-circle operasyonlarının effect isimli tek operasyonla kullanılabilmesini sağlar.
+
+TextInput:
+    import React from 'react';
+
+    const TextInput = () => {};
+
+    export default TextInput;
+
+## USE EFFECT - USE STATE ##
+
+useEffect componentDidMount function'u yerine kullanılır
+useState ise setState yerine kullanılır
+
+    import React, {useEffect, useState} from "react";
+    import { connect } from "react-redux";
+
+    function AddOrUpdateProduct({
+        products,
+        categories,
+        getProducts,
+        getCategories,
+        saveProduct,
+        ...props
+    }){
+        const [product, setProduct] = useState({...props.product});
+
+        useEffect(() => {
+            if (categories.length === 0) {
+                getCategories();
+            }
+        });
+        
+        setProduct({ ...props.product });
+    }
